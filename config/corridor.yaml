@@ -1,0 +1,60 @@
+corridor:
+  id: "ap-rajamahendravaram-maredumilli"
+  name: "Rajamahendravaram -> Rampachodavaram -> Maredumilli"
+  state: "Andhra Pradesh"
+  approximate_length_km: 85.0
+  crs_projected: "EPSG:32644"
+  bbox_wgs84:
+    min_lon: 81.65
+    min_lat: 16.95
+    max_lon: 81.90
+    max_lat: 17.65
+  waypoints:
+    - name: "Rajamahendravaram"
+      lat: 17.0005
+      lon: 81.8040
+      role: "origin"
+    - name: "Rajanagaram / Korukonda Turnoff"
+      lat: 17.1350
+      lon: 81.8250
+      role: "intermediate"
+    - name: "Gokavaram"
+      lat: 17.2600
+      lon: 81.8450
+      role: "intermediate"
+    - name: "Rampachodavaram"
+      lat: 17.4420
+      lon: 81.7760
+      role: "mid_hub"
+    - name: "Maredumilli"
+      lat: 17.5980
+      lon: 81.7140
+      role: "destination"
+  road_sections:
+    - id: "nh516e"
+      name: "NH 516E"
+      description: "National Highway 516E sections along the Rajamahendravaram - Rampachodavaram corridor"
+      match_refs: ["NH 516E", "NH516E", "516E"]
+    - id: "maredumilli_road"
+      name: "Maredumilli Road (SH 41)"
+      description: "State Highway 41 / Maredumilli forest ghat road sections"
+      match_refs: ["SH 41", "SH41", "MDR", "Maredumilli Road"]
+  zones:
+    - id: "towns_and_junctions"
+      name: "Towns and Junctions"
+      description: "Urban/semi-urban nodes and major highway junctions (e.g., Rajamahendravaram outskirts, Gokavaram, Rampachodavaram)"
+      lat_ranges:
+        - [16.95, 17.06]
+        - [17.24, 17.28]
+        - [17.42, 17.46]
+    - id: "dark_rural_stretches"
+      name: "Dark Rural Stretches"
+      description: "Inter-town rural agricultural and village-edge highway segments with sparse illumination"
+      lat_ranges:
+        - [17.06, 17.24]
+        - [17.28, 17.42]
+    - id: "forest_ghat_sections"
+      name: "Forest Ghat Sections"
+      description: "Hilly, winding Eastern Ghats forest sections between Rampachodavaram and Maredumilli"
+      lat_ranges:
+        - [17.46, 17.65]

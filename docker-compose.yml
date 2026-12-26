@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: niriksha-postgis
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-niriksha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-niriksha_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-niriksha}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-niriksha} -d ${POSTGRES_DB:-niriksha}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: niriksha-api
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-niriksha}:${POSTGRES_PASSWORD:-niriksha_dev}@db:5432/${POSTGRES_DB:-niriksha}
+      RULES_PATH: /app/rules.yaml
+      CORRIDOR_CONFIG_PATH: /app/config/corridor.yaml
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data
+      - ./rules.yaml:/app/rules.yaml:ro
+      - ./config:/app/config:ro
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: niriksha-web
+    environment:
+      VITE_API_URL: http://localhost:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

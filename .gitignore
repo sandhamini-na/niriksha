@@ -1,0 +1,31 @@
+# Python & Virtual Environments
+.venv/
+v/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node & Frontend Builds
+web/node_modules/
+node_modules/
+web/dist/
+
+# Secrets & Environment
+.env
+.env.local
+*.pem
+*.key
+
+# Databases & Logs
+data/niriksha.db
+*.sqlite
+*.db
+*.log
+
+# Large Raw & Sensitive Validation Datasets (rebuilt locally via pipeline.rebuild)
+data/raw/osm_corridor_raw.json
+data/processed/*.geojson
+data/processed/*.json
+data/crash_validation/*
+!data/crash_validation/.gitkeep
+!data/processed/.gitkeep

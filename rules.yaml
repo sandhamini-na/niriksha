@@ -1,0 +1,52 @@
+rules_version: "1.0.0"
+effective_date: "2026-12-26"
+description: "Initial frozen explainable road-risk screening rules for NIRIKSHA (prior to crash-location validation)."
+
+segmentation:
+  segment_length_m: 500
+  resample_interval_m: 25
+  crs_geographic: "EPSG:4326"
+  crs_projected: "EPSG:32644"
+  treat_divided_carriageways_separately: true
+  smooth_tolerance_m: 2.0
+
+curve_risk:
+  # V = sqrt(127 * R * (e + f)) — starting assumptions requiring verification against current IRC guidance
+  superelevation_e: 0.07
+  side_friction_f: 0.15
+  sharp_curve_radius_m: 150.0
+  min_valid_radius_m: 10.0
+  max_curve_radius_m: 5000.0
+  # Flag if estimated curve speed is below posted speed limit (when known)
+  speed_deficit_threshold_kmh: 0.0
+
+junction_risk:
+  sharp_curve_proximity_m: 150.0
+  sharp_curve_radius_m: 150.0
+
+pedestrian_exposure:
+  proximity_m: 200.0
+  feature_types:
+    - school
+    - bus_stop
+    - settlement
+
+junction_density:
+  # Flag segments where junction count per segment exceeds corridor usual level (median * factor) and meets min_count
+  corridor_median_multiplier: 1.5
+  min_junctions_per_segment: 2
+
+night_context:
+  # Night-light / VIIRS data is strictly supporting context; NEVER triggers risk classification independently
+  context_only: true
+  never_triggers_risk_independently: true
+
+weather:
+  # Rainfall and fog information is context only unless sufficiently local and reliable data exists
+  context_only: true
+
+data_quality:
+  max_dataset_age_days: 365
+  require_geometry_check: true
+  require_junction_coverage_check: true
+  require_settlement_coverage_check: true

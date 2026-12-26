@@ -1,0 +1,68 @@
+[
+  {
+    "id": "src_osm",
+    "name": "OpenStreetMap (Overpass API)",
+    "licence": "ODbL 1.0",
+    "url": "https://overpass-api.de/api/interpreter",
+    "download_date": "2026-12-26",
+    "precision": "1-10 m (crowd-mapped vector geometry)",
+    "coverage": "Rajamahendravaram - Rampachodavaram - Maredumilli corridor (Andhra Pradesh)",
+    "status": "LIVE_OSM",
+    "known_limitations": "Live Overpass API fetch succeeded (19194 elements). Speed limits (maxspeed), street lighting (lit), and lane counts are frequently untagged on rural Indian highways; missing tags must remain UNKNOWN."
+  },
+  {
+    "id": "src_pmgsy",
+    "name": "PMGSY GeoSadak (OMMAS)",
+    "licence": "Government of India Open Data / Public Portal",
+    "url": "https://omms.nic.in/",
+    "download_date": null,
+    "precision": "Village-level / rural road centerline",
+    "coverage": "Rural habitations & PMGSY links in East Godavari / ASR District, AP",
+    "status": "UNAVAILABLE_BULK_API",
+    "known_limitations": "No unauthenticated machine-readable bulk GeoJSON/REST endpoint available for automated ingestion. Rural facility & habitation cross-checks await manual GeoSadak shapefile export."
+  },
+  {
+    "id": "src_bhuvan",
+    "name": "ISRO Bhuvan (Terrain & Land Use)",
+    "licence": "ISRO / NRSC Bhuvan Open Data Policy",
+    "url": "https://bhuvan.nrsc.gov.in/",
+    "download_date": null,
+    "precision": "30 m (Cartosat-1 DEM) / 56 m (LULC)",
+    "coverage": "Andhra Pradesh Eastern Ghats / Godavari basin",
+    "status": "UNAVAILABLE_BULK_API",
+    "known_limitations": "Requires interactive portal login/tile selection for CartoDEM and LULC rasters. Terrain slope/forest ghat context is currently derived from corridor elevation & OSM landuse/natural tags."
+  },
+  {
+    "id": "src_viirs",
+    "name": "NASA/NOAA VIIRS Day/Night Band (VNP46A4 / EOG)",
+    "licence": "Public Domain (NASA/NOAA)",
+    "url": "https://eogdata.mines.edu/products/vnl/",
+    "download_date": "2026-12-26",
+    "precision": "~500 m (15 arc-second pixel)",
+    "coverage": "Global / Pilot corridor bounding box",
+    "status": "CONTEXT_ONLY_SAMPLE",
+    "known_limitations": "~500 m spatial resolution cannot prove whether an individual carriageway or junction has working street lighting. Used strictly as ambient night-light context; NEVER triggers risk independently."
+  },
+  {
+    "id": "src_imd",
+    "name": "India Meteorological Department (IMD)",
+    "licence": "Government of India / IMD Public Portal",
+    "url": "https://mausam.imd.gov.in/",
+    "download_date": null,
+    "precision": "District / station level (~25-50 km)",
+    "coverage": "East Godavari & Alluri Sitharama Raju districts, AP",
+    "status": "UNAVAILABLE_LOCAL_FEED",
+    "known_limitations": "Station-level rainfall/fog advisories lack 500 m highway spatial precision. Displayed as seasonal monsoon/ghat-fog context only."
+  },
+  {
+    "id": "src_morth",
+    "name": "MoRTH Road Accidents in India & Black-Spot Register",
+    "licence": "Government of India Open Government Data (OGD)",
+    "url": "https://morth.nic.in/road-accident-in-india",
+    "download_date": null,
+    "precision": "District / Police-station / Black-spot chainage",
+    "coverage": "Andhra Pradesh (stored separately in data/crash_validation/)",
+    "status": "VALIDATION_ONLY_SEPARATE",
+    "known_limitations": "Kept strictly isolated from the risk engine inputs. Used only for post-freeze independent validation; exact geo-located FIR crash coordinates are not publicly published in bulk."
+  }
+]
