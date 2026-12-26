@@ -109,8 +109,8 @@ def segment_corridor(
     corridor: dict[str, Any],
     rules: dict[str, Any],
     *,
-    junction_coverage_verified: bool = True,
-    settlement_coverage_verified: bool = True,
+    junction_coverage_verified: bool = False,
+    settlement_coverage_verified: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """
     Build 500 m segments and extract Feature records with PRESENT / CONFIRMED_ABSENT / UNKNOWN states.
@@ -153,10 +153,6 @@ def segment_corridor(
 
         # Sort lines south-to-north by centroid y for deterministic ordering
         lines.sort(key=lambda l: l.centroid.y)
-
-        # Aggregate road attributes available in this group
-        known_speeds = [float(v) for v in grp["maxspeed"].dropna().tolist()] if "maxspeed" in grp else []
-        lit_vals = [str(v).lower() for v in grp["lit"].dropna().tolist()] if "lit" in grp else []
 
         seg_counter = 1
         for line in lines:
@@ -240,14 +236,26 @@ def segment_corridor(
                 else:
                     add_feat("curve_radius_m", {"min_radius_m": None, "sharp_curve_count": 0}, "CONFIRMED_ABSENT")
 
+                # Road tags come only from ways this segment actually runs along.
+                # Sample midpoints of 25 m steps so a way merely touching an end does not count.
+                steps = max(1, int(sub_utm.length // 25))
+                tags_along: list[tuple[Any, Any]] = []
+                for k in range(steps):
+                    pt = sub_utm.interpolate((k + 0.5) / steps, normalized=True)
+                    d = grp.geometry.distance(pt)
+                    row = grp.loc[d.idxmin()]
+                    tags_along.append((row.get("maxspeed"), row.get("lit")))
+                known_speeds = [float(v) for v, _ in tags_along if v is not None and not math.isnan(float(v))]
+                lit_vals = [str(v).lower() if isinstance(v, str) else None for _, v in tags_along]
+
                 # Posted speed limit (never invent!)
                 if known_speeds:
-                    add_feat("posted_speed_limit_kmh", known_speeds[0], "PRESENT")
+                    add_feat("posted_speed_limit_kmh", max(known_speeds), "PRESENT")
                 else:
                     add_feat("posted_speed_limit_kmh", None, "UNKNOWN")
 
                 # Street lighting tag (missing != confirmed absent)
-                if "yes" in lit_vals:
+                if all(v == "yes" for v in lit_vals):
                     add_feat("street_lighting", "yes", "PRESENT")
                 elif "no" in lit_vals:
                     add_feat("street_lighting", "no", "CONFIRMED_ABSENT")
@@ -255,72 +263,45 @@ def segment_corridor(
                     add_feat("street_lighting", None, "UNKNOWN")
 
                 # Junctions along segment (within 50 m) & near sharp curves (within 150 m)
-                if not junction_coverage_verified:
-                    add_feat("junction_count", None, "UNKNOWN")
-                    add_feat("junction_near_sharp_curve", None, "UNKNOWN")
-                else:
-                    junc_near_seg = juncs_utm[juncs_utm.geometry.distance(sub_utm) <= 50.0] if len(juncs_utm) else juncs_utm
-                    j_count = int(len(junc_near_seg))
-                    add_feat(
-                        "junction_count",
-                        {"count": j_count, "names": junc_near_seg["name"].tolist()[:5] if j_count else []},
-                        "PRESENT" if j_count > 0 else "CONFIRMED_ABSENT",
-                    )
+                # Finding nothing in OSM only means "absent" if coverage has been verified.
+                no_junction = "CONFIRMED_ABSENT" if junction_coverage_verified else "UNKNOWN"
+                no_facility = "CONFIRMED_ABSENT" if settlement_coverage_verified else "UNKNOWN"
 
-                    near_curve_juncs = []
-                    if sharp_pts and len(juncs_utm):
-                        for _, jrow in juncs_utm.iterrows():
-                            min_d = min(jrow.geometry.distance(sp) for sp in sharp_pts)
-                            if min_d <= junc_curve_dist:
-                                near_curve_juncs.append({"name": jrow["name"], "distance_m": round(float(min_d), 1)})
-                    add_feat(
-                        "junction_near_sharp_curve",
-                        near_curve_juncs,
-                        "PRESENT" if near_curve_juncs else "CONFIRMED_ABSENT",
-                    )
+                junc_near_seg = juncs_utm[juncs_utm.geometry.distance(sub_utm) <= 50.0] if len(juncs_utm) else juncs_utm
+                j_count = int(len(junc_near_seg))
+                add_feat(
+                    "junction_count",
+                    {"count": j_count, "names": junc_near_seg["name"].tolist()[:5] if j_count else []},
+                    "PRESENT" if j_count > 0 else no_junction,
+                )
+
+                near_curve_juncs = []
+                if sharp_pts and len(juncs_utm):
+                    for _, jrow in juncs_utm.iterrows():
+                        min_d = min(jrow.geometry.distance(sp) for sp in sharp_pts)
+                        if min_d <= junc_curve_dist:
+                            near_curve_juncs.append({"name": jrow["name"], "distance_m": round(float(min_d), 1)})
+                # With no sharp curve there is nothing for a junction to be near.
+                add_feat(
+                    "junction_near_sharp_curve",
+                    near_curve_juncs,
+                    "PRESENT" if near_curve_juncs else (no_junction if sharp_pts else "CONFIRMED_ABSENT"),
+                )
 
                 # Pedestrian exposure: schools, bus_stops, settlements within 200 m
-                if not settlement_coverage_verified:
-                    for ftype in ("school", "bus_stop", "settlement"):
-                        add_feat(f"nearby_{ftype}", None, "UNKNOWN")
-                else:
-                    for ftype in ("school", "bus_stop", "settlement"):
-                        sub_fac = facs_utm[facs_utm["feature_type"] == ftype] if len(facs_utm) else facs_utm
-                        hits = []
-                        if len(sub_fac):
-                            dists = sub_fac.geometry.distance(sub_utm)
-                            matched = sub_fac[dists <= ped_dist]
-                            for idx_f, frow in matched.iterrows():
-                                hits.append({"name": frow["name"], "distance_m": round(float(dists.loc[idx_f]), 1)})
-                        add_feat(
-                            f"nearby_{ftype}",
-                            hits,
-                            "PRESENT" if hits else "CONFIRMED_ABSENT",
-                        )
+                for ftype in ("school", "bus_stop", "settlement"):
+                    sub_fac = facs_utm[facs_utm["feature_type"] == ftype] if len(facs_utm) else facs_utm
+                    hits = []
+                    if len(sub_fac):
+                        dists = sub_fac.geometry.distance(sub_utm)
+                        matched = sub_fac[dists <= ped_dist]
+                        for idx_f, frow in matched.iterrows():
+                            hits.append({"name": frow["name"], "distance_m": round(float(dists.loc[idx_f]), 1)})
+                    add_feat(f"nearby_{ftype}", hits, "PRESENT" if hits else no_facility)
 
-                # Supporting Context Only: VIIRS & IMD Weather
-                viirs_note = (
-                    "Low ambient radiance (~0.4 nW/cm2/sr, forest/rural)"
-                    if zone_name != "Towns and Junctions"
-                    else "Moderate ambient radiance (~3.2 nW/cm2/sr, town cluster)"
-                )
-                add_feat(
-                    "viirs_night_context",
-                    {"note": viirs_note, "context_only": True},
-                    "PRESENT",
-                    source_id="src_viirs",
-                )
-                weather_note = (
-                    "Eastern Ghats monsoon & winter morning fog zone (IMD district advisory context only)"
-                    if zone_name == "Forest Ghat Sections"
-                    else "East Godavari seasonal monsoon rainfall context only (IMD)"
-                )
-                add_feat(
-                    "weather_context",
-                    {"note": weather_note, "context_only": True},
-                    "PRESENT",
-                    source_id="src_imd",
-                )
+                # VIIRS and IMD data are not ingested yet, so record them as UNKNOWN.
+                add_feat("viirs_night_context", None, "UNKNOWN", source_id="src_viirs")
+                add_feat("weather_context", None, "UNKNOWN", source_id="src_imd")
 
                 start_d = end_d
 

@@ -36,6 +36,27 @@ def estimate_curve_speed_kmh(radius_m: float, e: float, f: float) -> float:
     return math.sqrt(127.0 * radius_m * (e + f))
 
 
+def corridor_junction_threshold(
+    segments: list[dict[str, Any]],
+    feats_by_seg: dict[str, dict[str, dict[str, Any]]],
+    rules: dict[str, Any],
+) -> int:
+    """Median junction count x multiplier, never below the configured minimum."""
+    counts = []
+    for seg in segments:
+        jf = feats_by_seg.get(seg["id"], {}).get("junction_count", {})
+        # Median of *mapped* junctions, so unmapped segments still count as zero mapped.
+        value = parse_val(jf.get("value"))
+        if value is not None:
+            counts.append(int(value.get("count", 0)))
+    cfg = rules["junction_density"]
+    median = statistics.median(counts) if counts else 0.0
+    return max(
+        int(cfg.get("min_junctions_per_segment", 2)),
+        math.ceil(median * float(cfg.get("corridor_median_multiplier", 1.5))),
+    )
+
+
 def evaluate_segment(
     seg: dict[str, Any],
     feats_by_type: dict[str, dict[str, Any]],
@@ -65,6 +86,10 @@ def evaluate_segment(
     sett_feat = feats_by_type.get("nearby_settlement", {})
 
     geom_ok = geom_feat.get("state") == "PRESENT"
+    facilities_checked = all(
+        feats_by_type.get(f"nearby_{t}", {}).get("state") in ("PRESENT", "CONFIRMED_ABSENT")
+        for t in ("school", "bus_stop", "settlement")
+    )
     junc_checked = junc_feat.get("state") in ("PRESENT", "CONFIRMED_ABSENT")
     sett_checked = sett_feat.get("state") in ("PRESENT", "CONFIRMED_ABSENT")
 
@@ -209,14 +234,14 @@ def evaluate_segment(
     triggered_count = len(reasons)
     if triggered_count > 0:
         status = "ELEVATED RISK"
-    elif not (geom_ok and junc_checked and sett_checked):
+    elif not (geom_ok and junc_checked and facilities_checked):
         status = "INSUFFICIENT DATA"
     else:
         status = "NO ELEVATED RISK IDENTIFIED"
 
     # Determine Assessment Confidence
     unknown_count = len(unknowns)
-    if not (geom_ok and junc_checked and sett_checked):
+    if not (geom_ok and junc_checked and facilities_checked):
         confidence = "LOW"
     elif unknown_count <= 1:
         confidence = "HIGH"
@@ -253,22 +278,10 @@ def run_risk_assessment() -> dict[str, Any]:
     for feat in features:
         feats_by_seg.setdefault(feat["segment_id"], {})[feat["type"]] = feat
 
-    # Compute corridor usual junction density (median across segments with known junction counts)
-    junc_counts = []
-    for seg in segments:
-        jf = feats_by_seg.get(seg["id"], {}).get("junction_count", {})
-        if jf.get("state") in ("PRESENT", "CONFIRMED_ABSENT"):
-            val = parse_val(jf.get("value")) or {}
-            junc_counts.append(int(val.get("count", 0)))
-    median_junc = statistics.median(junc_counts) if junc_counts else 0.0
-    mult = float(rules["junction_density"].get("corridor_median_multiplier", 1.5))
-    corridor_junc_thresh = max(
-        int(rules["junction_density"].get("min_junctions_per_segment", 2)),
-        math.ceil(median_junc * mult),
-    )
+    junc_thresh = corridor_junction_threshold(segments, feats_by_seg, rules)
 
     raw_assessments = [
-        evaluate_segment(seg, feats_by_seg.get(seg["id"], {}), rules, corridor_junc_thresh)
+        evaluate_segment(seg, feats_by_seg.get(seg["id"], {}), rules, junc_thresh)
         for seg in segments
     ]
 

@@ -1,5 +1,7 @@
 # NIRIKSHA — Validation, Limitations & Safety Compliance Report
 
+> The dataset status and sensitivity figures below predate fixes to junction, school and road-tag handling. Regenerate them before citing.
+
 ## 1. Non-Negotiable Safety Principles Enforced
 
 - **No "Completely Safe" Labels**: Segments without triggered rules are classified strictly as `NO ELEVATED RISK IDENTIFIED`, never "safe".

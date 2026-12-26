@@ -10,7 +10,7 @@ import geopandas as gpd
 
 from pipeline.data_audit import load_corridor_config
 from pipeline.ingest import DATA_PROCESSED_DIR, load_rules
-from pipeline.risk_engine import CONFIDENCE_ORDER, evaluate_segment
+from pipeline.risk_engine import CONFIDENCE_ORDER, corridor_junction_threshold, evaluate_segment
 from pipeline.segment import segment_corridor
 
 
@@ -25,7 +25,8 @@ def run_with_rules(rules_override: dict) -> list[str]:
     for f in feats:
         feats_by_seg.setdefault(f["segment_id"], {})[f["type"]] = f
 
-    asmts = [evaluate_segment(s, feats_by_seg.get(s["id"], {}), rules_override, 2) for s in segs]
+    threshold = corridor_junction_threshold(segs, feats_by_seg, rules_override)
+    asmts = [evaluate_segment(s, feats_by_seg.get(s["id"], {}), rules_override, threshold) for s in segs]
     asmts.sort(
         key=lambda a: (
             -a["triggered_count"],
