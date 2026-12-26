@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -42,9 +43,8 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=os.environ.get("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(","),
+    allow_methods=["GET"],
     allow_headers=["*"],
 )
 
@@ -61,6 +61,13 @@ def _load_json_field(raw: str | None, default: Any) -> Any:
         return json.loads(raw)
     except (json.JSONDecodeError, TypeError):
         return default
+
+
+def _csv_safe(value: Any) -> Any:
+    """Stop spreadsheets running text from public map data as a formula."""
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
+    return value
 
 
 def _segment_to_summary(seg: Segment, asmt: Assessment) -> dict[str, Any]:
@@ -281,7 +288,7 @@ def export_csv(
         unknowns = _load_json_field(asmt.unknowns, [])
         inspections = _load_json_field(asmt.recommended_inspections, [])
         writer.writerow(
-            [
+            [_csv_safe(v) for v in [
                 asmt.rank,
                 seg.id,
                 seg.road,
@@ -302,7 +309,7 @@ def export_csv(
                 seg.start_lon,
                 seg.end_lat,
                 seg.end_lon,
-            ]
+            ]]
         )
     buf.seek(0)
     return StreamingResponse(

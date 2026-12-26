@@ -113,6 +113,9 @@ def validate_and_clean_osm(
     for el in elements:
         key = (el.get("type", ""), int(el.get("id", -1)))
         if key in seen_element_keys:
+            # Overpass "out skel" repeats nodes without tags; that is not a data fault.
+            if not el.get("tags"):
+                continue
             dq_issues.append(
                 {
                     "id": f"dq_{uuid.uuid4().hex[:10]}",
@@ -149,7 +152,13 @@ def validate_and_clean_osm(
     sh_refs = {r.replace(" ", "").upper() for r in corridor["road_sections"][1]["match_refs"]}
 
     road_rows: list[dict[str, Any]] = []
-    node_way_counts: dict[int, int] = {}
+    node_neighbours: dict[int, set[int]] = {}
+
+    def link(ids: list[int]) -> None:
+        for a, b in zip(ids, ids[1:]):
+            node_neighbours.setdefault(a, set()).add(b)
+            node_neighbours.setdefault(b, set()).add(a)
+
     incomplete_attr_counts = {"maxspeed": 0, "lit": 0, "lanes": 0, "surface": 0}
 
     # 2. Extract corridor highway ways (NH 516E & SH 41 / Maredumilli Road)
@@ -174,8 +183,7 @@ def validate_and_clean_osm(
         )
         if not (is_nh or is_sh):
             # Still count node degree for junction detection on connecting roads
-            for nid in el.get("nodes", []):
-                node_way_counts[nid] = node_way_counts.get(nid, 0) + 1
+            link(el.get("nodes", []))
             continue
 
         node_ids = el.get("nodes", [])
@@ -194,8 +202,7 @@ def validate_and_clean_osm(
             )
             continue
 
-        for nid in node_ids:
-            node_way_counts[nid] = node_way_counts.get(nid, 0) + 1
+        link(node_ids)
 
         # Track incomplete road attributes (never treat missing as confirmed absent)
         for attr in incomplete_attr_counts:
@@ -248,7 +255,7 @@ def validate_and_clean_osm(
         crs="EPSG:4326",
     )
 
-    # 3. Extract junctions (nodes shared by >= 3 highway ways or tagged crossing/traffic_signals/turning_circle)
+    # 3. Extract junctions (nodes with >= 3 road arms or tagged crossing/traffic_signals/turning_circle)
     corridor_node_ids = {
         nid
         for el in elements
@@ -265,7 +272,8 @@ def validate_and_clean_osm(
     for nid in corridor_node_ids:
         if nid not in raw_nodes:
             continue
-        if node_way_counts.get(nid, 0) >= 3:
+        degree = len(node_neighbours.get(nid, ()))
+        if degree >= 3:
             lon, lat = raw_nodes[nid]
             rounded = (round(lon, 5), round(lat, 5))
             if rounded in seen_junc_coords:
@@ -275,8 +283,8 @@ def validate_and_clean_osm(
                 {
                     "osm_id": nid,
                     "feature_type": "junction",
-                    "degree": node_way_counts[nid],
-                    "name": f"Junction ({node_way_counts[nid]}-way)",
+                    "degree": degree,
+                    "name": f"Junction ({degree}-way)",
                     "geometry": Point(lon, lat),
                 }
             )
@@ -285,15 +293,21 @@ def validate_and_clean_osm(
     facility_rows: list[dict[str, Any]] = []
     seen_fac_coords: set[tuple[str, float, float]] = set()
     for el in elements:
-        if el.get("type") != "node":
-            continue
         tags = el.get("tags", {})
         if not tags:
             continue
-        nid = int(el["id"])
-        if nid not in raw_nodes:
+        nid = int(el.get("id", -1))
+        if el.get("type") == "node" and nid in raw_nodes:
+            lon, lat = raw_nodes[nid]
+        elif el.get("type") == "way" and tags.get("amenity") in ("school", "college"):
+            # Schools are often mapped as building/campus outlines, not points.
+            pts = [raw_nodes[n] for n in dict.fromkeys(el.get("nodes", [])) if n in raw_nodes]
+            if not pts:
+                continue
+            lon = sum(p[0] for p in pts) / len(pts)
+            lat = sum(p[1] for p in pts) / len(pts)
+        else:
             continue
-        lon, lat = raw_nodes[nid]
 
         ftype = None
         if tags.get("amenity") in ("school", "college"):
@@ -311,7 +325,7 @@ def validate_and_clean_osm(
                     {
                         "osm_id": nid,
                         "feature_type": "junction",
-                        "degree": max(2, node_way_counts.get(nid, 2)),
+                        "degree": max(2, len(node_neighbours.get(nid, ()))),
                         "name": tags.get("name") or tags.get("highway", "junction"),
                         "geometry": Point(lon, lat),
                     }
@@ -371,9 +385,9 @@ def run_ingestion() -> dict[str, Any]:
     init_db()
     with SessionLocal() as db:
         db.query(DataQualityIssue).delete()
-        db.query(Source).delete()
+        # Update in place: features hold foreign keys to sources (PostgreSQL enforces them).
         for src in sources:
-            db.add(Source(**src))
+            db.merge(Source(**src))
         for issue in dq_issues:
             db.add(DataQualityIssue(**issue))
         db.commit()

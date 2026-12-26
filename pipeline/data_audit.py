@@ -24,15 +24,14 @@ def load_corridor_config(path: Path = CORRIDOR_CONFIG_PATH) -> dict[str, Any]:
         return yaml.safe_load(f)["corridor"]
 
 
-def build_data_source_register(osm_status: str, osm_note: str) -> list[dict[str, Any]]:
-    now_iso = datetime.now(timezone.utc).date().isoformat()
+def build_data_source_register(osm_status: str, osm_note: str, osm_date: str | None) -> list[dict[str, Any]]:
     return [
         {
             "id": "src_osm",
             "name": "OpenStreetMap (Overpass API)",
             "licence": "ODbL 1.0",
             "url": "https://overpass-api.de/api/interpreter",
-            "download_date": now_iso,
+            "download_date": osm_date,
             "precision": "1-10 m (crowd-mapped vector geometry)",
             "coverage": "Rajamahendravaram - Rampachodavaram - Maredumilli corridor (Andhra Pradesh)",
             "status": osm_status,
@@ -66,7 +65,7 @@ def build_data_source_register(osm_status: str, osm_note: str) -> list[dict[str,
             "status": "UNAVAILABLE_BULK_API",
             "known_limitations": (
                 "Requires interactive portal login/tile selection for CartoDEM and LULC rasters. "
-                "Terrain slope/forest ghat context is currently derived from corridor elevation & OSM landuse/natural tags."
+                "No terrain data is ingested yet; zones are fixed latitude bands from corridor.yaml."
             ),
         },
         {
@@ -74,13 +73,13 @@ def build_data_source_register(osm_status: str, osm_note: str) -> list[dict[str,
             "name": "NASA/NOAA VIIRS Day/Night Band (VNP46A4 / EOG)",
             "licence": "Public Domain (NASA/NOAA)",
             "url": "https://eogdata.mines.edu/products/vnl/",
-            "download_date": now_iso,
+            "download_date": None,
             "precision": "~500 m (15 arc-second pixel)",
             "coverage": "Global / Pilot corridor bounding box",
-            "status": "CONTEXT_ONLY_SAMPLE",
+            "status": "NOT_INGESTED",
             "known_limitations": (
                 "~500 m spatial resolution cannot prove whether an individual carriageway or junction has "
-                "working street lighting. Used strictly as ambient night-light context; NEVER triggers risk independently."
+                "working street lighting. No VIIRS data is ingested yet; night-light is UNKNOWN for every segment."
             ),
         },
         {
@@ -94,7 +93,7 @@ def build_data_source_register(osm_status: str, osm_note: str) -> list[dict[str,
             "status": "UNAVAILABLE_LOCAL_FEED",
             "known_limitations": (
                 "Station-level rainfall/fog advisories lack 500 m highway spatial precision. "
-                "Displayed as seasonal monsoon/ghat-fog context only."
+                "No IMD data is ingested yet; weather is UNKNOWN for every segment."
             ),
         },
         {
@@ -120,7 +119,7 @@ def fetch_osm_corridor(corridor: dict[str, Any], timeout_s: int = 45) -> dict[st
     query = f"""
     [out:json][timeout:{timeout_s}];
     (
-      way["highway"~"^(trunk|primary|secondary|trunk_link|primary_link|secondary_link)$"]({s},{w},{n},{e});
+      way["highway"~"^(trunk|primary|secondary|tertiary|trunk_link|primary_link|secondary_link|tertiary_link|unclassified|residential)$"]({s},{w},{n},{e});
       node["highway"~"^(bus_stop|crossing|traffic_signals|turning_circle)$"]({s},{w},{n},{e});
       node["amenity"~"^(school|college|hospital)$"]({s},{w},{n},{e});
       way["amenity"~"^(school|college|hospital)$"]({s},{w},{n},{e});
@@ -160,16 +159,19 @@ def run_audit(force_refresh: bool = False) -> dict[str, Any]:
             osm_note = f"Live Overpass API fetch succeeded ({len(osm_data.get('elements', []))} elements)."
             print(osm_note)
         except Exception as exc:
-            osm_status = "SAMPLE_FALLBACK"
-            osm_note = f"Overpass API unavailable ({exc}); using clearly labelled sample-data demonstration mode."
-            print(osm_note)
+            raise RuntimeError(f"Overpass fetch failed and no sample data exists: {exc}") from exc
     else:
         with open(osm_raw_path, "r", encoding="utf-8") as f:
             osm_data = json.load(f)
         osm_status = "LIVE_OSM_CACHED"
         osm_note = f"Using cached Overpass extract ({len(osm_data.get('elements', []))} elements)."
 
-    register = build_data_source_register(osm_status, osm_note)
+    # Date of the data itself, so that a cached extract can become outdated.
+    stamp = (osm_data.get("osm3s") or {}).get("timestamp_osm_base")
+    osm_date = stamp[:10] if stamp else datetime.fromtimestamp(
+        osm_raw_path.stat().st_mtime, timezone.utc
+    ).date().isoformat()
+    register = build_data_source_register(osm_status, osm_note, osm_date)
     with open(register_path, "w", encoding="utf-8") as f:
         json.dump(register, f, indent=2)
 

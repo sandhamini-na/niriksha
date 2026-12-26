@@ -30,18 +30,18 @@
     "precision": "30 m (Cartosat-1 DEM) / 56 m (LULC)",
     "coverage": "Andhra Pradesh Eastern Ghats / Godavari basin",
     "status": "UNAVAILABLE_BULK_API",
-    "known_limitations": "Requires interactive portal login/tile selection for CartoDEM and LULC rasters. Terrain slope/forest ghat context is currently derived from corridor elevation & OSM landuse/natural tags."
+    "known_limitations": "Requires interactive portal login/tile selection. No terrain data is ingested yet; zones are fixed latitude bands from corridor.yaml."
   },
   {
     "id": "src_viirs",
     "name": "NASA/NOAA VIIRS Day/Night Band (VNP46A4 / EOG)",
     "licence": "Public Domain (NASA/NOAA)",
     "url": "https://eogdata.mines.edu/products/vnl/",
-    "download_date": "2026-12-26",
+    "download_date": null,
     "precision": "~500 m (15 arc-second pixel)",
     "coverage": "Global / Pilot corridor bounding box",
-    "status": "CONTEXT_ONLY_SAMPLE",
-    "known_limitations": "~500 m spatial resolution cannot prove whether an individual carriageway or junction has working street lighting. Used strictly as ambient night-light context; NEVER triggers risk independently."
+    "status": "NOT_INGESTED",
+    "known_limitations": "~500 m spatial resolution cannot prove whether a road is lit. No VIIRS data is ingested yet; night-light is UNKNOWN for every segment."
   },
   {
     "id": "src_imd",
@@ -52,7 +52,7 @@
     "precision": "District / station level (~25-50 km)",
     "coverage": "East Godavari & Alluri Sitharama Raju districts, AP",
     "status": "UNAVAILABLE_LOCAL_FEED",
-    "known_limitations": "Station-level rainfall/fog advisories lack 500 m highway spatial precision. Displayed as seasonal monsoon/ghat-fog context only."
+    "known_limitations": "Station-level advisories lack 500 m precision. No IMD data is ingested yet; weather is UNKNOWN for every segment."
   },
   {
     "id": "src_morth",

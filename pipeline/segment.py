@@ -154,10 +154,6 @@ def segment_corridor(
         # Sort lines south-to-north by centroid y for deterministic ordering
         lines.sort(key=lambda l: l.centroid.y)
 
-        # Aggregate road attributes available in this group
-        known_speeds = [float(v) for v in grp["maxspeed"].dropna().tolist()] if "maxspeed" in grp else []
-        lit_vals = [str(v).lower() for v in grp["lit"].dropna().tolist()] if "lit" in grp else []
-
         seg_counter = 1
         for line in lines:
             smoothed = line.simplify(smooth_tol, preserve_topology=True)
@@ -240,14 +236,26 @@ def segment_corridor(
                 else:
                     add_feat("curve_radius_m", {"min_radius_m": None, "sharp_curve_count": 0}, "CONFIRMED_ABSENT")
 
+                # Road tags come only from ways this segment actually runs along.
+                # Sample midpoints of 25 m steps so a way merely touching an end does not count.
+                steps = max(1, int(sub_utm.length // 25))
+                tags_along: list[tuple[Any, Any]] = []
+                for k in range(steps):
+                    pt = sub_utm.interpolate((k + 0.5) / steps, normalized=True)
+                    d = grp.geometry.distance(pt)
+                    row = grp.loc[d.idxmin()]
+                    tags_along.append((row.get("maxspeed"), row.get("lit")))
+                known_speeds = [float(v) for v, _ in tags_along if v is not None and not math.isnan(float(v))]
+                lit_vals = [str(v).lower() if isinstance(v, str) else None for _, v in tags_along]
+
                 # Posted speed limit (never invent!)
                 if known_speeds:
-                    add_feat("posted_speed_limit_kmh", known_speeds[0], "PRESENT")
+                    add_feat("posted_speed_limit_kmh", max(known_speeds), "PRESENT")
                 else:
                     add_feat("posted_speed_limit_kmh", None, "UNKNOWN")
 
                 # Street lighting tag (missing != confirmed absent)
-                if "yes" in lit_vals:
+                if all(v == "yes" for v in lit_vals):
                     add_feat("street_lighting", "yes", "PRESENT")
                 elif "no" in lit_vals:
                     add_feat("street_lighting", "no", "CONFIRMED_ABSENT")
@@ -298,29 +306,9 @@ def segment_corridor(
                             "PRESENT" if hits else "CONFIRMED_ABSENT",
                         )
 
-                # Supporting Context Only: VIIRS & IMD Weather
-                viirs_note = (
-                    "Low ambient radiance (~0.4 nW/cm2/sr, forest/rural)"
-                    if zone_name != "Towns and Junctions"
-                    else "Moderate ambient radiance (~3.2 nW/cm2/sr, town cluster)"
-                )
-                add_feat(
-                    "viirs_night_context",
-                    {"note": viirs_note, "context_only": True},
-                    "PRESENT",
-                    source_id="src_viirs",
-                )
-                weather_note = (
-                    "Eastern Ghats monsoon & winter morning fog zone (IMD district advisory context only)"
-                    if zone_name == "Forest Ghat Sections"
-                    else "East Godavari seasonal monsoon rainfall context only (IMD)"
-                )
-                add_feat(
-                    "weather_context",
-                    {"note": weather_note, "context_only": True},
-                    "PRESENT",
-                    source_id="src_imd",
-                )
+                # VIIRS and IMD data are not ingested yet, so record them as UNKNOWN.
+                add_feat("viirs_night_context", None, "UNKNOWN", source_id="src_viirs")
+                add_feat("weather_context", None, "UNKNOWN", source_id="src_imd")
 
                 start_d = end_d
 

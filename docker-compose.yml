@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-niriksha_dev}
       POSTGRES_DB: ${POSTGRES_DB:-niriksha}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +26,7 @@ services:
       RULES_PATH: /app/rules.yaml
       CORRIDOR_CONFIG_PATH: /app/config/corridor.yaml
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -41,9 +41,9 @@ services:
       dockerfile: Dockerfile
     container_name: niriksha-web
     environment:
-      VITE_API_URL: http://localhost:8000
+      VITE_API_URL: http://api:8000
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     depends_on:
       - api
 

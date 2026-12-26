@@ -108,7 +108,8 @@ If `DATABASE_URL` is omitted, the application automatically uses local SQLite (`
 ```bash
 docker compose up --build
 ```
-Starts PostGIS (`5432`), FastAPI (`8000`), and React/Vite (`5173`).
+Starts PostGIS (`5432`), FastAPI (`8000`), and React/Vite (`5173`), reachable from this machine only.
+The database starts empty; load it once with `docker compose exec api python -m pipeline.rebuild`.
 
 ## 11. Database & Data-Ingestion Setup
 
@@ -116,6 +117,9 @@ Rebuild the entire geospatial pipeline and database from raw/live Overpass data:
 ```bash
 python -m pipeline.rebuild
 ```
+If you already have a cached extract, run `python -m pipeline.data_audit` first to fetch the wider road set.
+The figures below predate fixes to junction, school and road-tag handling and need regenerating.
+
 Pilot corridor results (Rajamahendravaram → Rampachodavaram → Maredumilli):
 - **229 segments** (500 m nominal, **111.72 km**) across **NH 516E** (134) and **Maredumilli Road / SH 41** (95)
 - **76 `ELEVATED RISK`**, **153 `NO ELEVATED RISK IDENTIFIED`**, **0 `INSUFFICIENT DATA`**
