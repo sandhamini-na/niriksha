@@ -54,3 +54,17 @@ def test_csv_formula_and_cors():
     assert "'=HYPERLINK" in client.get("/export/csv").text
     r = client.get("/health", headers={"Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in r.headers
+
+
+def test_unmapped_is_unknown_not_safe():
+    from pipeline.risk_engine import evaluate_segment
+
+    rules = load_rules()
+    roads, *_ = validate_and_clean_osm(OSM, load_corridor_config())
+    empty = validate_and_clean_osm({"elements": []}, load_corridor_config())
+    segs, feats = segment_corridor(roads, empty[1], empty[2], load_corridor_config(), rules)
+    for seg in segs:
+        by = {f["type"]: f for f in feats if f["segment_id"] == seg["id"]}
+        assert by["nearby_school"]["state"] == "UNKNOWN"
+        assert by["junction_count"]["state"] == "UNKNOWN"
+        assert evaluate_segment(seg, by, rules, 2)["status"] == "INSUFFICIENT DATA"

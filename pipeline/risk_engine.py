@@ -45,8 +45,10 @@ def corridor_junction_threshold(
     counts = []
     for seg in segments:
         jf = feats_by_seg.get(seg["id"], {}).get("junction_count", {})
-        if jf.get("state") in ("PRESENT", "CONFIRMED_ABSENT"):
-            counts.append(int((parse_val(jf.get("value")) or {}).get("count", 0)))
+        # Median of *mapped* junctions, so unmapped segments still count as zero mapped.
+        value = parse_val(jf.get("value"))
+        if value is not None:
+            counts.append(int(value.get("count", 0)))
     cfg = rules["junction_density"]
     median = statistics.median(counts) if counts else 0.0
     return max(
@@ -84,6 +86,10 @@ def evaluate_segment(
     sett_feat = feats_by_type.get("nearby_settlement", {})
 
     geom_ok = geom_feat.get("state") == "PRESENT"
+    facilities_checked = all(
+        feats_by_type.get(f"nearby_{t}", {}).get("state") in ("PRESENT", "CONFIRMED_ABSENT")
+        for t in ("school", "bus_stop", "settlement")
+    )
     junc_checked = junc_feat.get("state") in ("PRESENT", "CONFIRMED_ABSENT")
     sett_checked = sett_feat.get("state") in ("PRESENT", "CONFIRMED_ABSENT")
 
@@ -228,14 +234,14 @@ def evaluate_segment(
     triggered_count = len(reasons)
     if triggered_count > 0:
         status = "ELEVATED RISK"
-    elif not (geom_ok and junc_checked and sett_checked):
+    elif not (geom_ok and junc_checked and facilities_checked):
         status = "INSUFFICIENT DATA"
     else:
         status = "NO ELEVATED RISK IDENTIFIED"
 
     # Determine Assessment Confidence
     unknown_count = len(unknowns)
-    if not (geom_ok and junc_checked and sett_checked):
+    if not (geom_ok and junc_checked and facilities_checked):
         confidence = "LOW"
     elif unknown_count <= 1:
         confidence = "HIGH"

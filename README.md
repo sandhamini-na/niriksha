@@ -118,6 +118,7 @@ Rebuild the entire geospatial pipeline and database from raw/live Overpass data:
 python -m pipeline.rebuild
 ```
 If you already have a cached extract, run `python -m pipeline.data_audit` first to fetch the wider road set.
+Nothing mapped in OpenStreetMap is treated as UNKNOWN, so segments with no triggered rule show `INSUFFICIENT DATA` until coverage is verified.
 The figures below predate fixes to junction, school and road-tag handling and need regenerating.
 
 Pilot corridor results (Rajamahendravaram → Rampachodavaram → Maredumilli):
